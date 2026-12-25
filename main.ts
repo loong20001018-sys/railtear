@@ -1,16 +1,10 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// RAILTEAR entry point (Node 22, standard library only).
+// Validates the offline static game bundle under game/ and its 4 staged frontier screenshots
+// (cover, crossing, vault, map), copies them to MAKEFUN_OUTPUT_DIR (default /output), and
+// writes dossier.json via the vendored make.fun dossier builder.
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+// Local play:  node serve.ts  (http://localhost:8080)
+// Local pack:  mkdir -p /tmp/railtear-out && MAKEFUN_OUTPUT_DIR=/tmp/railtear-out node main.ts
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
@@ -19,13 +13,42 @@ import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
+const ENTRY_TITLE =
+  'RAILTEAR — rip up live rail behind your crane-locomotive to lay frontier track ahead: towns you sever go dark, syndicate trains that chase you derail in the gap · 4 regions, 14 landmarks, 12 contracts, 6 supply towns, 5 relay vaults';
+
+const MIN_SCREENSHOTS = 3;
+const SCREENSHOT_EXT = /\.(?:png|jpe?g)$/i;
+
+function verifyEntryAssets(rootDir: string): void {
+  const indexHtml = join(rootDir, 'game', 'index.html');
+  if (!existsSync(indexHtml) || !lstatSync(indexHtml).isFile()) {
+    throw new Error(`RAILTEAR entry check failed: missing game/index.html at ${indexHtml}`);
+  }
+  const shotsDir = join(rootDir, 'screenshots');
+  if (!existsSync(shotsDir) || !lstatSync(shotsDir).isDirectory()) {
+    throw new Error(`RAILTEAR entry check failed: missing screenshots/ directory at ${shotsDir}`);
+  }
+  const images = readdirSync(shotsDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && !entry.name.startsWith('.') && SCREENSHOT_EXT.test(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+  if (images.length < MIN_SCREENSHOTS) {
+    throw new Error(
+      `RAILTEAR entry check failed: expected at least ${MIN_SCREENSHOTS} PNG/JPEG screenshots in screenshots/, found ${images.length} (${images.join(', ') || 'none'})`,
+    );
+  }
+}
+
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+console.log(ENTRY_TITLE);
+verifyEntryAssets(here);
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
 // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
